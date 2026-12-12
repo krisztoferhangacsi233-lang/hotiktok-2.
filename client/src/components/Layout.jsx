@@ -12,7 +12,7 @@ const NAV = [
   { to: '/felfedezo', label: 'Felfedező', icon: '🧭' },
   { to: '/live', label: 'LIVE', icon: '🔴' },
   { to: '/uzenetek', label: 'Üzenetek', icon: '✉' },
-  { to: '/profil', label: 'Profil', icon: '👤' },
+  { to: '/profil', label: 'Profil', icon: '👤', profile: true },
 ];
 
 export default function Layout({ children }) {
@@ -24,6 +24,8 @@ export default function Layout({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const menuRef = useRef(null);
+  // A saját profil mindig a bejelentkezett felhasználó /u/:username útvonalára visz.
+  const profilePath = user?.username ? `/u/${user.username}` : '/belepes';
 
   useEffect(() => {
     setMenuOpen(false);
@@ -161,20 +163,23 @@ export default function Layout({ children }) {
       <main className="app-main">{children}</main>
 
       <nav className="bottom-nav glass-bar" aria-label="Mobil navigáció">
-        {NAV.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            className={({ isActive }) => `bottom-link ${isActive ? 'active' : ''}`}
-          >
-            <span className="bottom-icon" aria-hidden="true">
-              {item.icon}
-            </span>
-            <span className="bottom-label">{item.label}</span>
-            {item.to === '/ertesitesek' && unread > 0 && <span className="bell-dot">{unread}</span>}
-          </NavLink>
-        ))}
+        {NAV.map((item) => {
+          const target = item.profile ? profilePath : item.to;
+          return (
+            <NavLink
+              key={item.to}
+              to={target}
+              end={item.end}
+              className={({ isActive }) => `bottom-link ${isActive ? 'active' : ''}`}
+            >
+              <span className="bottom-icon" aria-hidden="true">
+                {item.icon}
+              </span>
+              <span className="bottom-label">{item.label}</span>
+              {item.to === '/ertesitesek' && unread > 0 && <span className="bell-dot">{unread}</span>}
+            </NavLink>
+          );
+        })}
         <button
           type="button"
           className="bottom-link bottom-create"

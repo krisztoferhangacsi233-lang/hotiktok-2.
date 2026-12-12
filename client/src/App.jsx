@@ -124,6 +124,22 @@ function Shell() {
           }
         />
         <Route
+          path="/profil"
+          element={
+            <Layout>
+              <Profile />
+            </Layout>
+          }
+        />
+        <Route
+          path="/profil/:username"
+          element={
+            <Layout>
+              <Profile />
+            </Layout>
+          }
+        />
+        <Route
           path="/poszt/:id"
           element={
             <Layout>
