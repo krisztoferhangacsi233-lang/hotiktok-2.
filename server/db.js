@@ -163,14 +163,39 @@ export async function initDb() {
   if (url) {
     const { default: pg } = await import('pg');
     const local = /localhost|127\.0\.0\.1/.test(url);
+    // Kötött időkorlátok: elérhetetlen adatbázis esetén az indulás nem akadhat el,
+    // mert akkor a szerver soha nem kezd el figyelni a PORT-on.
     pool = new pg.Pool({
       connectionString: url,
       max: 8,
       ssl: local ? false : { rejectUnauthorized: false },
+      connectionTimeoutMillis: 10000,
+      idleTimeoutMillis: 30000,
+      statement_timeout: 15000,
+      query_timeout: 15000,
+      application_name: 'hotiktok',
     });
-    await pool.query('SELECT 1');
+    pool.on('error', (error) => {
+      console.error('[HOTIKTOK] PostgreSQL kapcsolathiba:', error?.message || error);
+    });
+    let host = 'ismeretlen hoszt';
+    try {
+      host = new URL(url).host;
+    } catch {
+      /* a hoszt csak a naplózáshoz kell */
+    }
+    try {
+      await pool.query('SELECT 1');
+    } catch (error) {
+      console.error(
+        `[HOTIKTOK] A PostgreSQL nem elérhető (${host}): ${error?.message || error}. ` +
+          'Ellenőrizd a DATABASE_URL-t és a Supabase-projekt állapotát.',
+      );
+      throw error;
+    }
     dialect = 'pg';
     for (const stmt of SCHEMA) await pool.query(stmt);
+    console.log(`[HOTIKTOK] PostgreSQL kapcsolat rendben (${host}).`);
     return dialect;
   }
 
