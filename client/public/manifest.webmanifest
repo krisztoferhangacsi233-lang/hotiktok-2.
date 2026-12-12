@@ -1,0 +1,25 @@
+{
+  "name": "HÓTIKTOK – havas közösségi élmény",
+  "short_name": "HÓTIKTOK",
+  "description": "Jeges közösségi platform élő adásokkal, üzenetekkel és havas hangulattal.",
+  "lang": "hu",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#071a33",
+  "theme_color": "#071a33",
+  "categories": ["social", "entertainment"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [],
+  "shortcuts": [
+    { "name": "Élő adások", "short_name": "LIVE", "url": "/live" },
+    { "name": "Felfedezés", "short_name": "Felfedezés", "url": "/felfedezes" },
+    { "name": "Letöltés", "short_name": "Letöltés", "url": "/letoltes" }
+  ]
+}
