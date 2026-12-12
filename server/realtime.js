@@ -52,6 +52,10 @@ export function notifyUser(userId, payload) {
   for (const ws of sockets) send(ws, payload);
 }
 
+export function broadcastStreamEvent(streamId, payload) {
+  broadcast(streamId, payload);
+}
+
 export function broadcastStreamEnded(streamId) {
   broadcast(streamId, { type: 'stream:ended', streamId });
   for (const member of roomMembers(streamId)) {
@@ -60,7 +64,7 @@ export function broadcastStreamEnded(streamId) {
   streamRooms.delete(streamId);
 }
 
-async function createNotification({ userId, type, actorId, entityId, text }) {
+export async function pushNotification({ userId, type, actorId, entityId, text }) {
   if (!userId || userId === actorId) return null;
   const notification = {
     id: uid(),
@@ -229,7 +233,7 @@ async function handleDirectMessage(ws, toId, body) {
   };
   send(ws, { type: 'dm:sent', message });
   notifyUser(toId, { type: 'dm', message: { ...message, fromId: ws.state.user.id } });
-  await createNotification({
+  await pushNotification({
     userId: toId,
     type: 'message',
     actorId: ws.state.user.id,
