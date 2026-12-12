@@ -147,6 +147,15 @@ router.get('/tag/:tag', async (req, res) => {
   res.json({ tag, posts: rows.map(mapPost) });
 });
 
+router.get('/posts/:id', async (req, res) => {
+  const row = await get(`${POST_SELECT} WHERE p.id = ?`, [req.user?.id || '', req.params.id]);
+  if (!row) {
+    res.status(404).json({ error: 'A bejegyzés nem található.' });
+    return;
+  }
+  res.json({ post: mapPost(row) });
+});
+
 router.post('/posts', requireAuth, async (req, res) => {
   const mediaUrl = safeText(req.body?.mediaUrl, 600);
   const caption = safeText(req.body?.caption, 300);
