@@ -337,3 +337,112 @@ export function attachRealtime(server) {
 
   return wss;
 }
+
+/* ------------------------------------------------------------------
+ * HTTP polling csatorna
+ * Egyes hoszting környezetek proxyja nem engedi át a WebSocket
+ * upgrade-et. Ez a réteg ugyanazokat az eseményeket szállítja
+ * rövid HTTP kérésekkel: nézői jelenlét, WebRTC signal, chat, DM.
+ * ------------------------------------------------------------------ */
+const pollRooms = new Map(); // streamId -> Map<userId, { role, lastSeen, user }>
+const signalQueues = new Map(); // `${streamId}|${userId}` -> [{ seq, event }]
+let signalSeq = 0;
+const POLL_TTL_MS = 45_000;
+
+function queueKey(streamId, userId) {
+  return `${streamId}|${userId}`;
+}
+
+function enqueueSignal(streamId, userId, event) {
+  const key = queueKey(streamId, userId);
+  const list = signalQueues.get(key) || [];
+  signalSeq += 1;
+  list.push({ seq: signalSeq, event });
+  if (list.length > 240) list.splice(0, list.length - 240);
+  signalQueues.set(key, list);
+}
+
+function pruneRoom(streamId) {
+  const room = pollRooms.get(streamId);
+  if (!room) return null;
+  const cutoff = Date.now() - POLL_TTL_MS;
+  for (const [userId, member] of room) {
+    if (member.lastSeen < cutoff) room.delete(userId);
+  }
+  return room;
+}
+
+export function pollViewers(streamId) {
+  const room = pruneRoom(streamId);
+  if (!room) return 0;
+  let count = 0;
+  for (const member of room.values()) {
+    if (member.role !== 'host') count += 1;
+  }
+  return count;
+}
+
+export function pollJoin(streamId, user, role) {
+  const room = pollRooms.get(streamId) || new Map();
+  pollRooms.set(streamId, room);
+  const previous = room.get(user.id);
+  room.set(user.id, { role, lastSeen: Date.now(), user: publicUser(user) });
+  if (role === 'viewer' && (!previous || previous.role !== 'viewer')) {
+    for (const [id, member] of room) {
+      if (member.role === 'host' && id !== user.id) {
+        enqueueSignal(streamId, id, {
+          type: 'stream:viewer-joined',
+          streamId,
+          viewerId: user.id,
+          viewer: publicUser(user),
+        });
+      }
+    }
+  }
+  return { role, viewers: pollViewers(streamId) };
+}
+
+export function pollLeave(streamId, userId) {
+  const room = pollRooms.get(streamId);
+  if (room) room.delete(userId);
+  signalQueues.delete(queueKey(streamId, userId));
+  const remaining = pollViewers(streamId);
+  if (room) {
+    for (const [id, member] of room) {
+      if (member.role === 'host') {
+        enqueueSignal(streamId, id, { type: 'stream:viewer-left', streamId, viewerId: userId });
+      }
+    }
+  }
+  return remaining;
+}
+
+export function pollSignal(streamId, fromUser, toId, payload) {
+  const room = pruneRoom(streamId);
+  if (!room || !room.has(toId) || !room.has(fromUser.id)) return false;
+  const sender = room.get(fromUser.id);
+  enqueueSignal(streamId, toId, {
+    type: 'signal',
+    streamId,
+    from: fromUser.id,
+    role: sender?.role || 'viewer',
+    payload,
+  });
+  return true;
+}
+
+export function pollEvents(streamId, userId, sinceSeq = 0) {
+  const room = pruneRoom(streamId);
+  if (room?.has(userId)) room.get(userId).lastSeen = Date.now();
+  const key = queueKey(streamId, userId);
+  const list = signalQueues.get(key) || [];
+  const events = list.filter((entry) => entry.seq > Number(sinceSeq || 0)).map((entry) => entry.event);
+  const lastSeq = list.length ? list[list.length - 1].seq : Number(sinceSeq || 0);
+  return { events, seq: lastSeq };
+}
+
+export function pollBroadcast(streamId, payload) {
+  const room = pruneRoom(streamId);
+  if (!room) return;
+  for (const userId of room.keys()) enqueueSignal(streamId, userId, payload);
+}
