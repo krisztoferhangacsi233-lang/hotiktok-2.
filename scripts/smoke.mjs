@@ -310,6 +310,51 @@ try {
     assert(!after.json.streams.some((stream) => stream.id === streamId), 'a lezárt adás lekerül a listáról');
   });
 
+  await step('HTTP polling csatorna: jelenlét, chat, signal, inbox', async () => {
+    const start = await owner.post('/api/live/start', { title: 'Polling adás' });
+    assert(start.status === 201 || start.status === 200, `az adás elindult, kapott ${start.status}`);
+    const pollStreamId = start.json.stream.id;
+    const joinHost = await owner.post(`/api/live/${pollStreamId}/join`, {});
+    assert(joinHost.json.role === 'host', 'a közvetítő host szerepet kap');
+    const joinFan = await fan.post(`/api/live/${pollStreamId}/join`, {});
+    assert(joinFan.json.role === 'viewer', 'a néző csak néző lehet, kamerát nem kap');
+    const chat = await fan.post(`/api/live/${pollStreamId}/chat`, { body: 'Szia a hóból!' });
+    assert(chat.status === 201, `a chat üzenet elmentve, kapott ${chat.status}`);
+    const sinceAll = encodeURIComponent(new Date(Date.now() - 120000).toISOString());
+    const polled = await owner.get(`/api/live/${pollStreamId}/poll?since=${sinceAll}&seq=0`);
+    assert(
+      polled.json.chat.some((message) => message.body === 'Szia a hóból!'),
+      'a közvetítő pollinggal megkapja a nézői chat üzenetet'
+    );
+    assert(
+      polled.json.events.some((event) => event.type === 'stream:viewer-joined'),
+      'a közvetítő értesül az új nézőről'
+    );
+    assert(polled.json.viewers >= 1, `a nézők száma valós, kapott ${polled.json.viewers}`);
+    const signal = await fan.post(`/api/live/${pollStreamId}/signal`, {
+      to: ownerId,
+      payload: { type: 'offer', sdp: 'teszt-ajánlat' },
+    });
+    assert(signal.status === 200, `a WebRTC signal elküldhető, kapott ${signal.status}`);
+    const hostPoll = await owner.get(`/api/live/${pollStreamId}/poll?since=&seq=0`);
+    assert(
+      hostPoll.json.events.some((event) => event.type === 'signal' && event.payload?.sdp === 'teszt-ajánlat'),
+      'a WebRTC signal megérkezik a közvetítőhöz'
+    );
+    const dm = await fan.post('/api/messages', { toId: ownerId, body: 'Polling privát üzenet' });
+    assert(dm.status === 201, `a privát üzenet HTTP-n is elmenthető, kapott ${dm.status}`);
+    const inbox = await owner.get(`/api/realtime/inbox?since=${sinceAll}`);
+    assert(
+      inbox.json.messages.some((message) => message.body === 'Polling privát üzenet'),
+      'az inbox szállítja az új privát üzenetet'
+    );
+    assert(inbox.json.notifications.length > 0, 'az inbox értesítést is szállít');
+    const leave = await fan.post(`/api/live/${pollStreamId}/leave`, {});
+    assert(leave.status === 200, 'a néző ki tud lépni a szobából');
+    const end = await owner.post(`/api/live/${pollStreamId}/end`, {});
+    assert(end.status === 200, 'a polling adás lezárható');
+  });
+
   await step('Admin felület normál felhasználónak tiltott', async () => {
     const res = await fan.get('/api/admin/overview');
     assert(res.status === 403, `várt 403, kapott ${res.status}`);

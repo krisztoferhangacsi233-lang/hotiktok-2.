@@ -134,6 +134,56 @@ router.post('/messages', requireAuth, async (req, res) => {
   res.status(201).json({ message });
 });
 
+router.get('/realtime/inbox', requireAuth, async (req, res) => {
+  const since = String(req.query.since || '') || new Date(Date.now() - 10_000).toISOString();
+  const notifications = await all(
+    `SELECT n.id, n.type, n.entity_id, n.text, n.created_at, n.read_at,
+      u.id AS actor_id, u.username, u.display_name, u.avatar_url
+     FROM notifications n LEFT JOIN users u ON u.id = n.actor_id
+     WHERE n.user_id = ? AND n.created_at > ?
+     ORDER BY n.created_at ASC LIMIT 40`,
+    [req.user.id, since]
+  );
+  const messages = await all(
+    `SELECT m.id, m.body, m.created_at, m.from_id, u.username, u.display_name, u.avatar_url
+     FROM messages m JOIN users u ON u.id = m.from_id
+     WHERE m.to_id = ? AND m.created_at > ?
+     ORDER BY m.created_at ASC LIMIT 40`,
+    [req.user.id, since]
+  );
+  res.json({
+    cursor: new Date().toISOString(),
+    notifications: notifications.map((row) => ({
+      id: row.id,
+      type: row.type,
+      entityId: row.entity_id,
+      text: row.text,
+      createdAt: row.created_at,
+      readAt: row.read_at,
+      actor: row.actor_id
+        ? {
+            id: row.actor_id,
+            username: row.username,
+            displayName: row.display_name,
+            avatarUrl: row.avatar_url,
+          }
+        : null,
+    })),
+    messages: messages.map((row) => ({
+      id: row.id,
+      body: row.body,
+      createdAt: row.created_at,
+      fromMe: false,
+      from: {
+        id: row.from_id,
+        username: row.username,
+        displayName: row.display_name,
+        avatarUrl: row.avatar_url,
+      },
+    })),
+  });
+});
+
 router.get('/notifications', requireAuth, async (req, res) => {
   const rows = await all(
     `SELECT n.id, n.type, n.entity_id, n.text, n.created_at, n.read_at,
