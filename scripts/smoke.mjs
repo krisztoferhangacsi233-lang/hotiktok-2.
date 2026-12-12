@@ -257,7 +257,7 @@ try {
     assert(profile.status === 200, `a profil elérhető, kapott ${profile.status}`);
     const followers = await fan.get(`/api/users/${ownerAccount.username}/followers`);
     assert(
-      followers.json.followers.some((person) => person.username === 'havas_nezo'),
+      followers.json.users.some((person) => person.username === 'havas_nezo'),
       'a követő listában megjelenik a néző'
     );
   });
