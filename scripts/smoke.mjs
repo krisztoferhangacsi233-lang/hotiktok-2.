@@ -170,6 +170,7 @@ try {
   let ownerId = null;
   let postId = null;
   let streamId = null;
+  let fanId = null;
   let totpSecret = null;
 
   await step('Az alkalmazás neve és állapota HÓTIKTOK', async () => {
@@ -249,6 +250,7 @@ try {
     });
     assert(res.status === 201, `várt 201, kapott ${res.status} (${res.text.slice(0, 140)})`);
     assert(res.json.user.role === 'user', 'a második fiók normál felhasználó');
+    fanId = res.json.user.id;
     const follow = await fan.post(`/api/users/${ownerId}/follow`, {});
     assert(follow.status === 200, `várt 200, kapott ${follow.status}`);
     const profile = await fan.get(`/api/users/${ownerAccount.username}`);
@@ -273,8 +275,18 @@ try {
       notifications.json.notifications.some((item) => item.type === 'message'),
       'az üzenetről értesítés készült'
     );
-    const conversation = await owner.get(`/api/messages/${sent.json.message.toId === ownerId ? '' : ''}`.replace(/\/$/, `/${fan.json?.user?.id || ''}`));
-    assert(conversation.status === 200 || conversation.status === 404, 'a beszélgetés végpont válaszol');
+    const conversations = await owner.get('/api/messages/conversations');
+    assert(conversations.status === 200, `a beszélgetéslista elérhető, kapott ${conversations.status}`);
+    assert(
+      conversations.json.conversations.some((item) => item.peer?.id === fanId),
+      'a beszélgetés megjelenik a címzett listájában'
+    );
+    const thread = await owner.get(`/api/messages/${fanId}`);
+    assert(thread.status === 200, `a beszélgetés üzenetei elérhetők, kapott ${thread.status}`);
+    assert(
+      thread.json.messages.some((item) => item.body.includes('havas adásod')),
+      'az elküldött üzenet visszaolvasható'
+    );
   });
 
   await step('Keresés és felfedező oldal', async () => {
