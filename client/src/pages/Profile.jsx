@@ -7,8 +7,10 @@ import Avatar from '../components/Avatar.jsx';
 import PostCard from '../components/PostCard.jsx';
 
 export default function Profile() {
-  const { username } = useParams();
+  const params = useParams();
   const { user, refresh } = useAuth();
+  // /profil (saját profil) és /profil/:username, valamint /u/:username is ide fut be.
+  const username = params.username || user?.username || '';
   const [profile, setProfile] = useState(null);
   const [posts, setPosts] = useState([]);
   const [tab, setTab] = useState('posts');
@@ -40,6 +42,12 @@ export default function Profile() {
   useEffect(() => {
     setTab('posts');
     setPeople([]);
+    if (!username) {
+      setProfile(null);
+      setError('Jelentkezz be a saját profilod megnyitásához.');
+      setLoading(false);
+      return;
+    }
     load();
   }, [username]);
 
@@ -141,11 +149,17 @@ export default function Profile() {
       <div className="page">
         <div className="empty card">
           <span className="empty-icon">❄</span>
-          <h2>A profil nem található</h2>
+          <h2>{user ? 'A profil nem található' : 'Jelentkezz be'}</h2>
           <p className="muted">{error}</p>
-          <Link to="/felfedezes" className="btn btn-primary">
-            Felfedező
-          </Link>
+          {user ? (
+            <Link to="/felfedezes" className="btn btn-primary">
+              Felfedező
+            </Link>
+          ) : (
+            <Link to="/belepes" className="btn btn-primary">
+              Bejelentkezés
+            </Link>
+          )}
         </div>
       </div>
     );
